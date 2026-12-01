@@ -38,9 +38,9 @@ déploiement, aucune donnée métier altérée, rapports historiques conservés.
 
 ## Bilan des statuts (détail : `02`)
 
-**12 VALIDÉE**, **3 CORRIGÉE À VÉRIFIER** (CA-07 sous réserve de l'E2E a11y,
-CA-13, CA-16), **1 EN COURS** (CA-06 : nettoyage de 3 tests historiques),
-**0 BLOQUÉE**. **Les 4 anomalies P1 sont VALIDÉE.**
+**14 VALIDÉE** (dont CA-07 : E2E a11y 34/34, 0 violation), **2 CORRIGÉE À
+VÉRIFIER** (CA-13, CA-16), **1 EN COURS** (CA-06 : nettoyage de 3 tests
+historiques), **0 BLOQUÉE**. **Les 4 anomalies P1 sont VALIDÉE.**
 
 ## Limites persistantes (détail : `07`)
 

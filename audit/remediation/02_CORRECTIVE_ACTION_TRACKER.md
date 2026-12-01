@@ -25,5 +25,6 @@
 | CA-16 | P3 | **CORRIGÉE À VÉRIFIER** | CSP absente sur `/api` servant des fichiers | `api/documents/[id]/route.ts` (CSP sandbox) | En-tête posé ; vérif manuelle |
 | CA-17 | P3 | **VALIDÉE** | Signature `heic` fondée sur `ftyp` seul | `stockage.ts` | `tests/regressions.test.ts` (MP4 renommé refusé) |
 
-**Bilan :** 13 VALIDÉE, 2 CORRIGÉE À VÉRIFIER (CA-13, CA-16), 1 EN COURS (CA-06), 0 BLOQUÉE.
+**Bilan :** **14 VALIDÉE** (CA-01/02/03/04/05/07/08/09/10/11/12/14/15/17),
+**2 CORRIGÉE À VÉRIFIER** (CA-13, CA-16), **1 EN COURS** (CA-06), **0 BLOQUÉE**.
 Les 4 P1 sont **VALIDÉE** (conditions éliminatoires 1, 3, 4 levées, preuves à l'appui).
