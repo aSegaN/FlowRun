@@ -1,0 +1,1327 @@
+// FlowRun — schema de donnees
+// ---------------------------------------------------------------------------
+// Conventions (documentees dans docs/02_Modele_de_donnees.md) :
+//  - Montants : entiers, en francs CFA (XOF). Le XOF n'a pas de subdivision
+//    utilisee ; stocker en entier supprime toute erreur de virgule flottante.
+//  - Quantites : Float (metres, heures, litres).
+//  - Enumerations : champs String contraints par Zod cote applicatif. Prisma ne
+//    supporte pas `enum` avec SQLite ; ce choix garde le schema portable vers
+//    PostgreSQL sans migration de type.
+//  - Dates : DateTime UTC. L'affichage est localise Africa/Dakar (UTC+0).
+//  - Suppression : jamais physique sur une piece emise. Statut `ANNULE` ou
+//    piece inverse (avoir). `archiveLe` pour les referentiels.
+// ---------------------------------------------------------------------------
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../node_modules/.prisma/client"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ===========================================================================
+// A. IDENTITE, ACCES, SECURITE
+// ===========================================================================
+
+model Utilisateur {
+  id             String    @id @default(cuid())
+  email          String    @unique
+  motDePasseHash String
+  nom            String
+  prenom         String
+  telephone      String?
+  fonction       String?
+  actif          Boolean   @default(true)
+  // Horodatages de securite
+  derniereConnexion DateTime?
+  echecsConnexion   Int      @default(0)
+  bloqueJusqua      DateTime?
+  doitChangerMdp    Boolean  @default(false)
+
+  creeLe     DateTime @default(now())
+  modifieLe  DateTime @updatedAt
+  archiveLe  DateTime?
+
+  roles        UtilisateurRole[]
+  sessions     Session[]
+  journaux     JournalAudit[]
+  collaborateur Collaborateur?
+
+  @@index([actif])
+  @@map("utilisateur")
+}
+
+model Session {
+  id             String   @id @default(cuid())
+  // Le cookie porte un token aleatoire ; seule son empreinte est stockee.
+  tokenEmpreinte String   @unique
+  utilisateurId  String
+  utilisateur    Utilisateur @relation(fields: [utilisateurId], references: [id], onDelete: Cascade)
+  adresseIp      String?
+  agent          String?
+  creeLe         DateTime @default(now())
+  expireLe       DateTime
+  revoqueLe      DateTime?
+
+  @@index([utilisateurId])
+  @@index([expireLe])
+  @@map("session")
+}
+
+model Role {
+  id          String  @id @default(cuid())
+  code        String  @unique          // SUPER_ADMIN, DIRECTION, FINANCE...
+  libelle     String
+  description String?
+  // Un role systeme ne peut etre ni supprime ni renomme ; ses permissions
+  // restent modifiables sauf pour SUPER_ADMIN.
+  systeme     Boolean @default(false)
+  rang        Int     @default(100)    // tri d'affichage
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  permissions     RolePermission[]
+  utilisateurs    UtilisateurRole[]
+  restrictionsModule ModuleRestriction[]
+
+  @@map("role")
+}
+
+model Permission {
+  id       String @id @default(cuid())
+  code     String @unique              // ex. "client.creer", "facture.valider"
+  ressource String                     // "client"
+  action   String                      // "lire" | "creer" | "modifier" | "valider" | "annuler" | "exporter" | "administrer"
+  moduleCode String                    // rattachement au module fonctionnel
+  libelle  String
+
+  roles RolePermission[]
+
+  @@index([moduleCode])
+  @@map("permission")
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permission")
+}
+
+model UtilisateurRole {
+  utilisateurId String
+  roleId        String
+  utilisateur   Utilisateur @relation(fields: [utilisateurId], references: [id], onDelete: Cascade)
+  role          Role        @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  attribueLe    DateTime    @default(now())
+
+  @@id([utilisateurId, roleId])
+  @@map("utilisateur_role")
+}
+
+// ===========================================================================
+// B. MODULES ACTIVABLES
+// ===========================================================================
+
+model Module {
+  id          String  @id @default(cuid())
+  code        String  @unique           // administration, commercial, achats...
+  libelle     String
+  description String
+  icone       String
+  rang        Int     @default(100)
+  actif       Boolean @default(true)
+  // Un module noyau ne peut pas etre desactive (administration).
+  noyau       Boolean @default(false)
+  // Codes des modules requis, separes par des virgules (portable SQLite/PG).
+  dependances String  @default("")
+
+  modifieLe DateTime @updatedAt
+
+  restrictions ModuleRestriction[]
+
+  @@map("module")
+}
+
+// Desactivation ciblee : le module reste actif globalement mais est masque et
+// bloque cote serveur pour les porteurs du role vise.
+model ModuleRestriction {
+  id         String @id @default(cuid())
+  moduleId   String
+  roleId     String
+  module     Module @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  role       Role   @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  motif      String?
+  creeLe     DateTime @default(now())
+
+  @@unique([moduleId, roleId])
+  @@map("module_restriction")
+}
+
+// ===========================================================================
+// C. PARAMETRES SOCIETE ET NUMEROTATION
+// ===========================================================================
+
+model Societe {
+  id              String  @id @default("societe")
+  raisonSociale   String
+  nomCommercial   String
+  formeJuridique  String?
+  ninea           String?
+  rccm            String?
+  adresse         String?
+  commune         String?
+  departement     String?
+  region          String?
+  pays            String  @default("Senegal")
+  telephone       String?
+  email           String?
+  siteWeb         String?
+  logoUrl         String?
+
+  // Regime fiscal — voir docs/05_Regles_metier_Senegal.md
+  assujettiTva    Boolean @default(false)
+  tauxTva         Float   @default(18)
+  mentionFranchise String @default("TVA non applicable — article 361 du CGI (regime CGU)")
+  devise          String  @default("XOF")
+
+  // Conditions commerciales par defaut
+  delaiPaiementJours Int   @default(30)
+  conditionsDevis    String?
+  piedDePage         String?
+
+  modifieLe DateTime @updatedAt
+
+  @@map("societe")
+}
+
+// Compteur par type de piece et par annee. L'attribution du numero se fait
+// dans une transaction (voir src/lib/numerotation.ts) : pas de trou, pas de
+// doublon, pas de reutilisation apres annulation.
+model Sequence {
+  id       String @id @default(cuid())
+  typeCode String            // DEV, PF, FAC, AV, BCF, DA, FF, NDF, MVT, PRJ...
+  annee    Int
+  prefixe  String
+  dernier  Int    @default(0)
+  longueur Int    @default(4)
+
+  @@unique([typeCode, annee])
+  @@map("sequence")
+}
+
+// ===========================================================================
+// D. REFERENTIELS — TIERS
+// ===========================================================================
+
+model Tiers {
+  id            String  @id @default(cuid())
+  code          String  @unique           // CLI-0001 / FRN-0001 / PRT-0001
+  // CLIENT | FOURNISSEUR | PARTENAIRE | SOUS_TRAITANT — un tiers peut cumuler
+  // plusieurs natures, stockees en liste separee par des virgules.
+  natures       String
+  raisonSociale String
+  sigle         String?
+  // PERSONNE_MORALE | PERSONNE_PHYSIQUE
+  formeJuridique String @default("PERSONNE_MORALE")
+  ninea         String?
+  rccm          String?
+  secteur       String?
+
+  adresse     String?
+  ville       String?
+  region      String?
+  pays        String  @default("Senegal")
+  telephone   String?
+  email       String?
+  siteWeb     String?
+
+  // Conditions commerciales specifiques
+  delaiPaiementJours Int?
+  plafondCredit      Int?        // XOF
+  assujettiTva       Boolean @default(true)
+
+  notes      String?
+  actif      Boolean   @default(true)
+  creeLe     DateTime  @default(now())
+  modifieLe  DateTime  @updatedAt
+  archiveLe  DateTime?
+
+  contacts  Contact[]
+  sites     Site[]
+  projets   Projet[]
+  documents Document[]
+  pieces    PieceVente[]
+  piecesAchat PieceAchat[]
+  mouvements Mouvement[]
+  depenses  Depense[]
+
+  @@index([actif])
+  @@map("tiers")
+}
+
+model Contact {
+  id        String  @id @default(cuid())
+  tiersId   String
+  tiers     Tiers   @relation(fields: [tiersId], references: [id], onDelete: Cascade)
+  civilite  String?
+  nom       String
+  prenom    String?
+  fonction  String?
+  telephone String?
+  email     String?
+  principal Boolean @default(false)
+  notes     String?
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+  archiveLe DateTime?
+
+  @@index([tiersId])
+  @@map("contact")
+}
+
+// ===========================================================================
+// E. REFERENTIELS — SITES, PRESTATIONS, EQUIPEMENTS
+// ===========================================================================
+
+model Site {
+  id        String  @id @default(cuid())
+  code      String  @unique            // identifiant terrain : DKR-0142
+  nom       String
+  // TELECOM | BATIMENT | CENTRALE | DEPOT | BUREAU | AUTRE
+  type      String  @default("AUTRE")
+  // PROPRE (site de FLOW NRG) | CLIENT (site exploite pour le compte d'un tiers).
+  // Un site CLIENT doit etre rattache a un et un seul client (clientId).
+  appartenance String @default("CLIENT")
+  clientId  String?
+  client    Tiers?  @relation(fields: [clientId], references: [id], onDelete: SetNull)
+
+  adresse   String?
+  ville     String?
+  region    String?
+  latitude  Float?
+  longitude Float?
+  acces     String?                    // consignes d'acces, cles, gardien
+  notes     String?
+
+  actif     Boolean   @default(true)
+  creeLe    DateTime  @default(now())
+  modifieLe DateTime  @updatedAt
+  archiveLe DateTime?
+
+  projetSites ProjetSite[]
+  equipements Equipement[]
+  documents   Document[]
+  activites   Activite[]
+  ordresTravail OrdreTravail[]
+  pvSites     PvReceptionSite[]
+  reserves    PvReserve[]
+
+  @@index([clientId])
+  @@index([actif])
+  @@map("site")
+}
+
+// Catalogue des prestations et articles vendus ou achetes.
+model Prestation {
+  id        String  @id @default(cuid())
+  code      String  @unique
+  libelle   String
+  description String?
+  // Famille metier : TELECOM | BTP | GENIE_CIVIL | ENERGIE | TRANSPORT |
+  // COMMERCE | CONSEIL | AUTRE
+  famille   String  @default("AUTRE")
+  // SERVICE | FOURNITURE | LOCATION | FORFAIT
+  nature    String  @default("SERVICE")
+  unite     String  @default("U")       // U, ml, m2, m3, jour, h, forfait
+  prixUnitaire Int   @default(0)        // XOF HT
+  coutStandard Int   @default(0)        // XOF — base du calcul de marge
+  tauxTva      Float?                   // null = taux societe
+
+  actif     Boolean   @default(true)
+  creeLe    DateTime  @default(now())
+  modifieLe DateTime  @updatedAt
+  archiveLe DateTime?
+
+  lignes    LigneVente[]
+  lignesAchat LigneAchat[]
+
+  @@index([famille])
+  @@index([actif])
+  @@map("prestation")
+}
+
+model Equipement {
+  id        String  @id @default(cuid())
+  code      String  @unique            // EQP-0001
+  libelle   String
+  // VEHICULE | GROUPE_ELECTROGENE | OUTILLAGE | MESURE | INFORMATIQUE | AUTRE
+  categorie String  @default("AUTRE")
+  marque    String?
+  modele    String?
+  numeroSerie String?
+  immatriculation String?
+
+  dateAcquisition DateTime?
+  valeurAcquisition Int?               // XOF
+  // DISPONIBLE | AFFECTE | MAINTENANCE | HORS_SERVICE | CEDE
+  etat      String  @default("DISPONIBLE")
+  siteId    String?
+  site      Site?   @relation(fields: [siteId], references: [id], onDelete: SetNull)
+
+  prochaineMaintenance DateTime?
+  notes     String?
+
+  actif     Boolean   @default(true)
+  creeLe    DateTime  @default(now())
+  modifieLe DateTime  @updatedAt
+  archiveLe DateTime?
+
+  maintenances MaintenanceEquipement[]
+
+  @@index([etat])
+  @@index([siteId])
+  @@map("equipement")
+}
+
+// Fiche de maintenance / calibrage d'un equipement (aspect QHSE). Le cycle de
+// vie planifiee -> realisee -> validee pilote l'etat de l'equipement : declarer
+// une maintenance le met « en maintenance » (en memorisant son etat d'avant),
+// et la validation le ramene a cet etat (ou le passe hors service si non
+// conforme) tout en repoussant la prochaine echeance. La preuve (compte rendu,
+// resultat) est donc exigee avant de resortir l'equipement du statut maintenance.
+model MaintenanceEquipement {
+  id           String     @id @default(cuid())
+  numero       String     @unique           // MNT-2026-0001
+  equipementId String
+  equipement   Equipement @relation(fields: [equipementId], references: [id], onDelete: Cascade)
+  // PREVENTIVE | CORRECTIVE | CALIBRAGE | CONTROLE_REGLEMENTAIRE
+  type         String     @default("PREVENTIVE")
+  datePrevue        DateTime?
+  dateRealisation   DateTime?
+  intervenant       String?            // technicien interne ou prestataire
+  compteRendu       String?
+  // CONFORME | NON_CONFORME | A_SURVEILLER
+  resultat          String?
+  cout              Int?
+  prochaineEcheance DateTime?
+  // Etat de l'equipement avant la mise en maintenance, restaure a la validation.
+  etatAvant         String?
+  // PLANIFIEE | REALISEE | VALIDEE | ANNULEE
+  statut       String     @default("PLANIFIEE")
+  creeParId    String?
+  valideParId  String?
+  valideLe     DateTime?
+  creeLe       DateTime   @default(now())
+  modifieLe    DateTime   @updatedAt
+
+  @@index([equipementId])
+  @@index([statut])
+  @@map("maintenance_equipement")
+}
+
+// ===========================================================================
+// F. PROJETS (referentiel de phase 1 — enrichi en phase 3)
+// ===========================================================================
+
+model Projet {
+  id        String  @id @default(cuid())
+  code      String  @unique            // PRJ-2026-0001
+  nom       String
+  description String?
+  clientId  String?
+  client    Tiers?  @relation(fields: [clientId], references: [id], onDelete: SetNull)
+
+  // TELECOM | BTP | GENIE_CIVIL | ENERGIE | TRANSPORT | COMMERCE | CONSEIL
+  famille   String  @default("AUTRE")
+  // BROUILLON | EN_PREPARATION | EN_COURS | SUSPENDU | LIVRE | CLOTURE | ANNULE
+  statut    String  @default("BROUILLON")
+
+  dateDebut DateTime?
+  dateFinPrevue DateTime?
+  dateFinReelle DateTime?
+
+  budgetVente  Int @default(0)          // XOF HT — produit attendu
+  budgetCout   Int @default(0)          // XOF — cout previsionnel
+  avancement   Int @default(0)          // 0-100
+
+  responsableId String?
+  notes     String?
+
+  creeLe    DateTime  @default(now())
+  modifieLe DateTime  @updatedAt
+  archiveLe DateTime?
+
+  sites     ProjetSite[]
+  documents Document[]
+  pieces    PieceVente[]
+  piecesAchat PieceAchat[]
+  mouvements Mouvement[]
+  depenses  Depense[]
+  activites Activite[]
+  ordresTravail OrdreTravail[]
+  pvReceptions  PvReception[]
+  feuillesTemps FeuilleTemps[]
+
+  @@index([statut])
+  @@index([clientId])
+  @@map("projet")
+}
+
+model ProjetSite {
+  id       String @id @default(cuid())
+  projetId String
+  siteId   String
+  projet   Projet @relation(fields: [projetId], references: [id], onDelete: Cascade)
+  site     Site   @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  // A_PLANIFIER | EN_COURS | REALISE | RECEPTIONNE | RESERVE
+  statut   String @default("A_PLANIFIER")
+  notes    String?
+
+  @@unique([projetId, siteId])
+  @@map("projet_site")
+}
+
+// ===========================================================================
+// G. COLLABORATEURS (socle RH — enrichi en phase 4)
+// ===========================================================================
+
+model Collaborateur {
+  id            String  @id @default(cuid())
+  matricule     String  @unique         // COL-0001
+  nom           String
+  prenom        String
+  utilisateurId String? @unique
+  utilisateur   Utilisateur? @relation(fields: [utilisateurId], references: [id], onDelete: SetNull)
+
+  fonction    String?
+  departement String?
+  // CDI | CDD | PRESTATAIRE | STAGE | INTERIM
+  typeContrat String  @default("CDI")
+  dateEntree  DateTime?
+  dateSortie  DateTime?
+
+  telephone String?
+  email     String?
+  adresse   String?
+  // Salaire mensuel brut en francs CFA (le Senegal raisonne au salaire, pas au cout horaire)
+  salaire Int @default(0)
+
+  // --- Dossier administratif de l'employe ---
+  dateNaissance DateTime?
+  lieuNaissance String?
+  nationalite   String?
+  numeroCni     String?   // Piece d'identite (CNI / passeport)
+  // CELIBATAIRE | MARIE | DIVORCE | VEUF
+  situationFamiliale String?
+  nombreEnfants      Int     @default(0)
+  numeroSecuriteSociale String? // IPRES / Caisse de securite sociale
+  banque                String?
+  numeroCompte          String? // Compte / RIB pour le versement du salaire
+  contactUrgenceNom        String?
+  contactUrgenceTelephone  String?
+
+  actif     Boolean   @default(true)
+  creeLe    DateTime  @default(now())
+  modifieLe DateTime  @updatedAt
+  archiveLe DateTime?
+
+  documents Document[]
+  depenses  Depense[]
+  absences  Absence[]
+  feuillesTemps FeuilleTemps[]
+  habilitations Habilitation[]
+
+  @@index([actif])
+  @@map("collaborateur")
+}
+
+// ===========================================================================
+// H. GESTION DOCUMENTAIRE
+// ===========================================================================
+
+model Document {
+  id        String @id @default(cuid())
+  nom       String
+  // Nom de fichier stocke sur disque (uuid + extension)
+  fichier   String
+  typeMime  String
+  tailleOctets Int
+  // CONTRAT | DEVIS | FACTURE | PV | PHOTO | ATTESTATION | PROCEDURE | AUTRE
+  categorie String @default("AUTRE")
+  // C0 public | C1 interne | C2 confidentiel | C3 secret (charte FLOW NRG)
+  confidentialite String @default("C1")
+  description String?
+
+  // Rattachements optionnels (un document se rattache a zero ou un parent)
+  tiersId         String?
+  tiers           Tiers?  @relation(fields: [tiersId], references: [id], onDelete: SetNull)
+  siteId          String?
+  site            Site?   @relation(fields: [siteId], references: [id], onDelete: SetNull)
+  projetId        String?
+  projet          Projet? @relation(fields: [projetId], references: [id], onDelete: SetNull)
+  collaborateurId String?
+  collaborateur   Collaborateur? @relation(fields: [collaborateurId], references: [id], onDelete: SetNull)
+
+  televersePar String?
+  creeLe       DateTime  @default(now())
+  archiveLe    DateTime?
+
+  @@index([categorie])
+  @@index([tiersId])
+  @@index([projetId])
+  @@index([siteId])
+  @@map("document")
+}
+
+// ===========================================================================
+// I. JOURNAL D'AUDIT
+// ===========================================================================
+
+model JournalAudit {
+  id            String   @id @default(cuid())
+  horodatage    DateTime @default(now())
+  utilisateurId String?
+  utilisateur   Utilisateur? @relation(fields: [utilisateurId], references: [id], onDelete: SetNull)
+  // Conserve meme si le compte est supprime
+  acteur        String
+  // CONNEXION | DECONNEXION | CREATION | MODIFICATION | SUPPRESSION |
+  // VALIDATION | ANNULATION | EXPORT | ACCES_REFUSE | PARAMETRAGE
+  action        String
+  entite        String                   // "Tiers", "Facture"...
+  entiteId      String?
+  resume        String
+  // Instantane JSON des champs modifies (avant/apres)
+  details       String?
+  adresseIp     String?
+
+  @@index([horodatage])
+  @@index([entite, entiteId])
+  @@index([utilisateurId])
+  @@map("journal_audit")
+}
+
+// ===========================================================================
+// J. GESTION COMMERCIALE — PIECES DE VENTE (phase 2)
+// ===========================================================================
+//
+// Choix de modele : une table unique `PieceVente` pour devis, proformas,
+// commandes, factures, factures d'acompte et avoirs. C'est le modele du
+// classeur de gestion existant (un registre « Ventes » unique) et il reflete
+// la realite : ces pieces partagent la meme structure (un entete, des lignes,
+// des totaux HT/TVA/TTC) et s'enchainent l'une a partir de l'autre.
+//
+// Le champ `type` porte le sens, `statut` est interprete selon le type, et
+// `pieceSourceId` chaine la filiation : facture <- commande <- devis, et
+// avoir -> facture. Les montants sont FIGES a l'emission (snapshot) : un
+// changement de prix du catalogue ne doit jamais modifier une piece emise.
+
+model PieceVente {
+  id        String @id @default(cuid())
+  numero    String @unique
+  // DEVIS | PROFORMA | COMMANDE | FACTURE | FACTURE_ACOMPTE | AVOIR
+  type      String
+  // Statut interprete selon le type (voir src/lib/ventes.ts) :
+  //  devis/proforma : BROUILLON ENVOYE ACCEPTE REFUSE EXPIRE TRANSFORME
+  //  commande       : CONFIRMEE EN_COURS LIVREE FACTUREE ANNULEE
+  //  facture        : BROUILLON EMISE PARTIELLE PAYEE EN_RETARD ANNULEE
+  //  avoir          : EMIS IMPUTE ANNULE
+  statut    String @default("BROUILLON")
+
+  clientId  String
+  client    Tiers  @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  projetId  String?
+  projet    Projet? @relation(fields: [projetId], references: [id], onDelete: SetNull)
+  contactNom String?
+
+  // Filiation entre pieces (devis -> commande -> facture ; avoir -> facture)
+  pieceSourceId String?
+  pieceSource   PieceVente?  @relation("Filiation", fields: [pieceSourceId], references: [id], onDelete: SetNull)
+  piecesFilles  PieceVente[] @relation("Filiation")
+
+  date          DateTime @default(now())
+  dateValidite  DateTime?   // devis : fin de validite de l'offre
+  dateEcheance  DateTime?   // facture : date limite de reglement
+
+  objet       String?
+  conditions  String?
+  notes       String?
+
+  // Instantane fiscal au moment de l'emission.
+  assujettiTva Boolean @default(false)
+  tauxTva      Float   @default(18)
+
+  // Totaux calcules puis figes (XOF entiers).
+  totalBrutHT  Int @default(0)   // avant remise
+  totalRemise  Int @default(0)
+  totalHT      Int @default(0)   // net de remise
+  totalTva     Int @default(0)
+  totalTTC     Int @default(0)
+
+  // Pour une facture d'acompte : part du TTC d'une commande/devis deja facturee.
+  estAcompte     Boolean @default(false)
+  // Avoir : montant negatif en TTC (stocke positif, applique en negatif).
+
+  creeParId  String?
+  valideLe   DateTime?
+  valideParId String?
+
+  creeLe    DateTime  @default(now())
+  modifieLe DateTime  @updatedAt
+  archiveLe DateTime?
+
+  lignes     LigneVente[]
+  mouvements Mouvement[]   // encaissements imputes a cette facture
+
+  @@index([type, statut])
+  @@index([clientId])
+  @@index([projetId])
+  @@index([date])
+  @@index([pieceSourceId])
+  @@map("piece_vente")
+}
+
+model LigneVente {
+  id       String @id @default(cuid())
+  pieceId  String
+  piece    PieceVente @relation(fields: [pieceId], references: [id], onDelete: Cascade)
+  ordre    Int        @default(0)
+
+  prestationId String?
+  prestation   Prestation? @relation(fields: [prestationId], references: [id], onDelete: SetNull)
+
+  designation String
+  description String?
+  quantite    Float  @default(1)
+  unite       String @default("U")
+  prixUnitaire Int   @default(0)   // XOF HT
+  remisePct    Float @default(0)   // remise ligne en %
+  tauxTva      Float @default(0)   // 0 en regime CGU
+
+  // Totaux de ligne figes (XOF).
+  totalHT      Int @default(0)
+  totalTva     Int @default(0)
+
+  @@index([pieceId])
+  @@map("ligne_vente")
+}
+
+// ===========================================================================
+// K. CATALOGUE — relation inverse ajoutee pour les lignes de vente
+// ===========================================================================
+// (Prestation.lignes declaree ci-dessous via extension du modele existant :
+//  Prisma exige la relation des deux cotes ; voir l'ajout dans Prestation.)
+
+// ===========================================================================
+// L. TRESORERIE (phase 2)
+// ===========================================================================
+
+model Compte {
+  id          String @id @default(cuid())
+  code        String @unique
+  libelle     String
+  // BANQUE | CAISSE | MOBILE_MONEY
+  type        String @default("BANQUE")
+  banque      String?
+  numeroCompte String?
+  soldeInitial Int   @default(0)   // XOF
+  devise      String @default("XOF")
+
+  actif     Boolean   @default(true)
+  creeLe    DateTime  @default(now())
+  modifieLe DateTime  @updatedAt
+  archiveLe DateTime?
+
+  mouvements Mouvement[]
+
+  @@index([actif])
+  @@map("compte")
+}
+
+// Journal UNIQUE de tous les flux d'argent. Regle anti-double-saisie : un
+// mouvement d'argent ne se saisit qu'ICI, relie a sa piece. Le « regle » d'une
+// facture se recalcule a partir des mouvements qui lui sont imputes.
+model Mouvement {
+  id       String @id @default(cuid())
+  numero   String @unique
+  date     DateTime @default(now())
+  // ENTREE | SORTIE
+  sens     String
+  montant  Int               // XOF, toujours positif ; le sens porte le signe
+  compteId String
+  compte   Compte @relation(fields: [compteId], references: [id], onDelete: Restrict)
+
+  // ENCAISSEMENT_CLIENT | PAIEMENT_FOURNISSEUR | DEPENSE | NOTE_FRAIS |
+  // VIREMENT_INTERNE | APPORT | AUTRE
+  nature   String @default("AUTRE")
+  // ESPECES | CHEQUE | VIREMENT | MOBILE_MONEY | CARTE | COMPENSATION
+  modePaiement String @default("VIREMENT")
+  reference String?        // n° de cheque, reference mobile money...
+
+  // Rattachements (tous optionnels) : une facture client encaissee, une facture
+  // fournisseur payee, une depense, un tiers, un projet.
+  pieceVenteId String?
+  pieceVente   PieceVente? @relation(fields: [pieceVenteId], references: [id], onDelete: SetNull)
+  pieceAchatId String?
+  pieceAchat   PieceAchat? @relation(fields: [pieceAchatId], references: [id], onDelete: SetNull)
+  depenseId    String?     @unique
+  depense      Depense?    @relation(fields: [depenseId], references: [id], onDelete: SetNull)
+  tiersId      String?
+  tiers        Tiers?      @relation(fields: [tiersId], references: [id], onDelete: SetNull)
+  projetId     String?
+  projet       Projet?     @relation(fields: [projetId], references: [id], onDelete: SetNull)
+
+  libelle   String
+  creeParId String?
+  creeLe    DateTime  @default(now())
+  modifieLe DateTime  @updatedAt
+  annuleLe  DateTime?   // un mouvement annule n'entre plus dans les soldes
+
+  @@index([compteId])
+  @@index([date])
+  @@index([pieceVenteId])
+  @@index([pieceAchatId])
+  @@index([nature])
+  @@map("mouvement")
+}
+
+// ===========================================================================
+// M. DEPENSES ET NOTES DE FRAIS (phase 2)
+// ===========================================================================
+
+model Depense {
+  id       String @id @default(cuid())
+  numero   String @unique
+  date     DateTime @default(now())
+  // DEPENSE | NOTE_FRAIS
+  type     String @default("DEPENSE")
+  objet    String
+  categorie String @default("AUTRE")  // CARBURANT | FOURNITURE | SOUS_TRAITANCE | DEPLACEMENT | LOYER | SERVICE | AUTRE
+
+  tiersId  String?
+  tiers    Tiers? @relation(fields: [tiersId], references: [id], onDelete: SetNull)
+  projetId String?
+  projet   Projet? @relation(fields: [projetId], references: [id], onDelete: SetNull)
+  // Collaborateur ayant avance les frais (note de frais).
+  collaborateurId String?
+  collaborateur   Collaborateur? @relation(fields: [collaborateurId], references: [id], onDelete: SetNull)
+
+  // BROUILLON | SOUMISE | APPROUVEE | PAYEE | REJETEE
+  statut   String @default("BROUILLON")
+
+  assujettiTva Boolean @default(false)
+  tauxTva      Float   @default(0)
+  montantHT    Int     @default(0)
+  montantTva   Int     @default(0)
+  montantTTC   Int     @default(0)
+
+  // Justificatif stocke sur disque (uuid + extension), comme les documents.
+  justificatif String?
+
+  creeParId    String?
+  approuveLe   DateTime?
+  approuveParId String?
+
+  creeLe    DateTime  @default(now())
+  modifieLe DateTime  @updatedAt
+  archiveLe DateTime?
+
+  mouvement Mouvement?
+
+  @@index([statut])
+  @@index([type])
+  @@index([projetId])
+  @@index([date])
+  @@map("depense")
+}
+
+// ===========================================================================
+// N. ACHATS — PIECES FOURNISSEURS (phase 2)
+// ===========================================================================
+//
+// Memes principes que les pieces de vente : une table unique `PieceAchat` pour
+// la demande d'achat, la commande fournisseur et la facture fournisseur, qui
+// s'enchainent via `pieceSourceId`. Le circuit : demande -> approbation ->
+// commande -> reception -> facture fournisseur -> paiement (en Tresorerie).
+
+model PieceAchat {
+  id        String @id @default(cuid())
+  numero    String @unique
+  // DEMANDE_ACHAT | COMMANDE_FOURNISSEUR | FACTURE_FOURNISSEUR
+  type      String
+  // Statut interprete selon le type (voir src/lib/achats.ts) :
+  //  demande   : BROUILLON SOUMISE APPROUVEE REFUSEE TRANSFORMEE
+  //  commande  : ENVOYEE CONFIRMEE RECEPTIONNEE FACTUREE ANNULEE
+  //  facture   : A_PAYER PARTIELLE PAYEE ANNULEE
+  statut    String @default("BROUILLON")
+
+  // Le fournisseur est optionnel sur une demande d'achat (pas encore choisi),
+  // obligatoire des la commande (verifie cote applicatif).
+  fournisseurId String?
+  fournisseur   Tiers? @relation(fields: [fournisseurId], references: [id], onDelete: SetNull)
+  projetId  String?
+  projet    Projet? @relation(fields: [projetId], references: [id], onDelete: SetNull)
+
+  pieceSourceId String?
+  pieceSource   PieceAchat?  @relation("FiliationAchat", fields: [pieceSourceId], references: [id], onDelete: SetNull)
+  piecesFilles  PieceAchat[] @relation("FiliationAchat")
+
+  date          DateTime @default(now())
+  dateEcheance  DateTime?   // facture fournisseur : echeance de paiement
+  dateReception DateTime?   // commande : date de reception
+
+  objet      String?
+  // Reference du fournisseur (n° de son devis, de sa facture).
+  reference  String?
+  notes      String?
+
+  assujettiTva Boolean @default(false)
+  tauxTva      Float   @default(0)
+
+  totalHT   Int @default(0)
+  totalTva  Int @default(0)
+  totalTTC  Int @default(0)
+
+  creeParId    String?
+  approuveLe   DateTime?
+  approuveParId String?
+
+  creeLe    DateTime  @default(now())
+  modifieLe DateTime  @updatedAt
+  archiveLe DateTime?
+
+  lignes     LigneAchat[]
+  mouvements Mouvement[]
+
+  @@index([type, statut])
+  @@index([fournisseurId])
+  @@index([projetId])
+  @@index([date])
+  @@index([pieceSourceId])
+  @@map("piece_achat")
+}
+
+model LigneAchat {
+  id       String @id @default(cuid())
+  pieceId  String
+  piece    PieceAchat @relation(fields: [pieceId], references: [id], onDelete: Cascade)
+  ordre    Int        @default(0)
+
+  prestationId String?
+  prestation   Prestation? @relation(fields: [prestationId], references: [id], onDelete: SetNull)
+
+  designation String
+  description String?
+  quantite    Float  @default(1)
+  unite       String @default("U")
+  prixUnitaire Int   @default(0)   // XOF HT
+  tauxTva      Float @default(0)
+
+  totalHT      Int @default(0)
+  totalTva     Int @default(0)
+
+  @@index([pieceId])
+  @@map("ligne_achat")
+}
+
+// ===========================================================================
+// O. PROJETS ET OPERATIONS (phase 3)
+// ===========================================================================
+//
+// Exécution des projets : planification (activités, jalons), ordres de travail
+// avec rapport d'intervention, et PV de réception multisites avec réserves.
+// Les responsables sont référencés par l'id du collaborateur (champ libre,
+// comme projet.responsableId) pour ne pas alourdir le modèle Collaborateur.
+
+model Activite {
+  id        String @id @default(cuid())
+  projetId  String
+  projet    Projet @relation(fields: [projetId], references: [id], onDelete: Cascade)
+  siteId    String?
+  site      Site?  @relation(fields: [siteId], references: [id], onDelete: SetNull)
+
+  libelle     String
+  description String?
+  // TACHE | JALON
+  type        String @default("TACHE")
+  // A_FAIRE | EN_COURS | FAIT | BLOQUE
+  statut      String @default("A_FAIRE")
+  responsableId String?   // collaborateur
+
+  dateDebutPrevue DateTime?
+  dateFinPrevue   DateTime?
+  dateFinReelle   DateTime?
+  avancement      Int @default(0)
+  ordre           Int @default(0)
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  @@index([projetId])
+  @@index([statut])
+  @@map("activite")
+}
+
+model OrdreTravail {
+  id        String @id @default(cuid())
+  numero    String @unique
+  projetId  String
+  projet    Projet @relation(fields: [projetId], references: [id], onDelete: Cascade)
+  siteId    String?
+  site      Site?  @relation(fields: [siteId], references: [id], onDelete: SetNull)
+
+  objet       String
+  description String?
+  // PLANIFIE | EN_COURS | REALISE | CLOTURE | ANNULE
+  statut      String @default("PLANIFIE")
+  responsableId String?   // collaborateur en charge
+
+  datePlanifiee   DateTime?
+  dateRealisation DateTime?
+
+  // Rapport d'intervention (rempli a la realisation)
+  compteRendu  String?
+  heuresPassees Float?
+
+  // Journal des activites realisees par les equipes sur cet ordre de travail
+  activites ActiviteIntervention[]
+
+  creeParId String?
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  @@index([projetId])
+  @@index([siteId])
+  @@index([statut])
+  @@map("ordre_travail")
+}
+
+/**
+ * Activite realisee par une equipe dans le cadre d'un ordre de travail.
+ * Un OT peut en comporter plusieurs : c'est le journal d'intervention detaille,
+ * en complement du compte rendu global.
+ */
+model ActiviteIntervention {
+  id             String @id @default(cuid())
+  ordreTravailId String
+  ordreTravail   OrdreTravail @relation(fields: [ordreTravailId], references: [id], onDelete: Cascade)
+
+  date        DateTime @default(now())
+  // INSTALLATION | MAINTENANCE | DEPANNAGE | MISE_EN_SERVICE | MESURE | DEPLACEMENT | REUNION | AUTRE
+  type        String   @default("AUTRE")
+  libelle     String
+  description String?
+  intervenantId String?  // collaborateur ayant realise l'activite
+  duree       Float?     // heures passees sur cette activite
+
+  creeParId String?
+  creeLe    DateTime @default(now())
+
+  @@index([ordreTravailId])
+  @@map("activite_intervention")
+}
+
+model PvReception {
+  id        String @id @default(cuid())
+  numero    String @unique
+  projetId  String
+  projet    Projet @relation(fields: [projetId], references: [id], onDelete: Cascade)
+
+  date      DateTime @default(now())
+  objet     String?
+  // BROUILLON | EMIS | SIGNE | RESERVE
+  statut    String @default("BROUILLON")
+  signataireClient     String?
+  signataireEntreprise String?
+  observations String?
+
+  creeParId String?
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  sites    PvReceptionSite[]
+  reserves PvReserve[]
+
+  @@index([projetId])
+  @@map("pv_reception")
+}
+
+model PvReceptionSite {
+  id     String @id @default(cuid())
+  pvId   String
+  pv     PvReception @relation(fields: [pvId], references: [id], onDelete: Cascade)
+  siteId String
+  site   Site @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  // ACCEPTE | ACCEPTE_RESERVE | REFUSE
+  avis   String @default("ACCEPTE")
+
+  @@unique([pvId, siteId])
+  @@map("pv_reception_site")
+}
+
+model PvReserve {
+  id      String @id @default(cuid())
+  pvId    String
+  pv      PvReception @relation(fields: [pvId], references: [id], onDelete: Cascade)
+  siteId  String?
+  site    Site?  @relation(fields: [siteId], references: [id], onDelete: SetNull)
+
+  libelle String
+  // MINEURE | MAJEURE
+  gravite String @default("MINEURE")
+  // OUVERTE | LEVEE
+  statut  String @default("OUVERTE")
+  dateLevee DateTime?
+
+  creeLe  DateTime @default(now())
+
+  @@index([pvId])
+  @@map("pv_reserve")
+}
+
+// ===========================================================================
+// P. RESSOURCES HUMAINES (phase 4)
+// ===========================================================================
+
+model Absence {
+  id        String @id @default(cuid())
+  collaborateurId String
+  collaborateur   Collaborateur @relation(fields: [collaborateurId], references: [id], onDelete: Cascade)
+  // CONGE | MALADIE | ABSENCE | RECUPERATION | SANS_SOLDE | FORMATION
+  type      String @default("CONGE")
+  dateDebut DateTime
+  dateFin   DateTime
+  nbJours   Float   @default(1)
+  motif     String?
+  // DEMANDEE | APPROUVEE | REFUSEE | ANNULEE
+  statut    String  @default("DEMANDEE")
+
+  creeParId    String?
+  approuveLe   DateTime?
+  approuveParId String?
+  creeLe    DateTime @default(now())
+
+  @@index([collaborateurId])
+  @@index([statut])
+  @@map("absence")
+}
+
+// Feuille de temps : suivi du temps passe par projet, SANS valorisation
+// monetaire (choix : le cout projet reste alimente par les depenses et factures
+// fournisseurs, pas par un cout horaire). C'est un outil de suivi RH et de
+// charge, pas de costing.
+model FeuilleTemps {
+  id        String @id @default(cuid())
+  collaborateurId String
+  collaborateur   Collaborateur @relation(fields: [collaborateurId], references: [id], onDelete: Cascade)
+  projetId  String?
+  projet    Projet? @relation(fields: [projetId], references: [id], onDelete: SetNull)
+
+  date      DateTime
+  // Duree en jours (0.5 = demi-journee, 1 = journee).
+  duree     Float   @default(1)
+  activite  String?
+  description String?
+
+  creeParId String?
+  creeLe    DateTime @default(now())
+
+  @@index([collaborateurId])
+  @@index([projetId])
+  @@index([date])
+  @@map("feuille_temps")
+}
+
+model Habilitation {
+  id        String @id @default(cuid())
+  collaborateurId String
+  collaborateur   Collaborateur @relation(fields: [collaborateurId], references: [id], onDelete: Cascade)
+  // HABILITATION | COMPETENCE | FORMATION | EPI
+  type      String @default("HABILITATION")
+  libelle   String
+  organisme String?
+  dateObtention  DateTime?
+  dateExpiration DateTime?
+  notes     String?
+  creeLe    DateTime @default(now())
+
+  @@index([collaborateurId])
+  @@index([dateExpiration])
+  @@map("habilitation")
+}
+
+// ===========================================================================
+// Q. QHSE (phase 4)
+// ===========================================================================
+// Les rattachements (site, projet, collaborateur, responsable) sont des ids
+// simples (String indexe), resolus en libelles cote applicatif : cela evite
+// d'alourdir les modeles Site/Projet/Collaborateur de relations inverses.
+
+model Incident {
+  id        String @id @default(cuid())
+  numero    String @unique
+  date      DateTime @default(now())
+  // ACCIDENT | PRESQU_ACCIDENT | SITUATION_DANGEREUSE | NON_CONFORMITE
+  nature    String @default("PRESQU_ACCIDENT")
+  // MINEURE | MODEREE | GRAVE | CRITIQUE
+  gravite   String @default("MINEURE")
+  titre     String
+  description String
+  mesuresImmediates String?
+  // DECLARE | EN_ANALYSE | TRAITE | CLOTURE
+  statut    String @default("DECLARE")
+
+  siteId    String?
+  projetId  String?
+  collaborateurId String?   // personne impliquee / declarant
+  avecArret Boolean @default(false)  // accident avec arret de travail
+
+  creeParId String?
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  actions   ActionCorrective[]
+
+  @@index([nature])
+  @@index([statut])
+  @@index([date])
+  @@map("incident")
+}
+
+model Risque {
+  id        String @id @default(cuid())
+  numero    String @unique
+  libelle   String
+  description String?
+  // SECURITE | SANTE | ENVIRONNEMENT | QUALITE | AUTRE
+  categorie String @default("SECURITE")
+  // 1 a 5
+  probabilite Int @default(1)
+  gravite     Int @default(1)
+  // criticite = probabilite * gravite (figee a l'ecriture)
+  criticite   Int @default(1)
+  mesures   String?
+  // IDENTIFIE | MAITRISE | SURVEILLE | CLOTURE
+  statut    String @default("IDENTIFIE")
+
+  siteId    String?
+  projetId  String?
+
+  creeParId String?
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  actions   ActionCorrective[]
+
+  @@index([categorie])
+  @@index([criticite])
+  @@index([statut])
+  @@map("risque")
+}
+
+model ActionCorrective {
+  id        String @id @default(cuid())
+  numero    String @unique
+  libelle   String
+  description String?
+
+  incidentId String?
+  incident   Incident? @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  risqueId   String?
+  risque     Risque?   @relation(fields: [risqueId], references: [id], onDelete: Cascade)
+
+  responsableId String?   // collaborateur
+  dateEcheance  DateTime?
+  // A_FAIRE | EN_COURS | FAITE | VERIFIEE
+  statut    String @default("A_FAIRE")
+  dateRealisation DateTime?
+
+  creeParId String?
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  @@index([statut])
+  @@index([incidentId])
+  @@index([risqueId])
+  @@map("action_corrective")
+}
+
+// ===========================================================================
+// R. STOCKS (phase 4)
+// ===========================================================================
+
+model Magasin {
+  id        String @id @default(cuid())
+  code      String @unique
+  libelle   String
+  // DEPOT | VEHICULE | CHANTIER
+  type      String @default("DEPOT")
+  adresse   String?
+  actif     Boolean @default(true)
+  creeLe    DateTime @default(now())
+  archiveLe DateTime?
+
+  mouvements MouvementStock[]
+  transferts MouvementStock[] @relation("MagasinDest")
+
+  @@map("magasin")
+}
+
+model Article {
+  id        String @id @default(cuid())
+  code      String @unique
+  libelle   String
+  categorie String @default("AUTRE")  // CONSOMMABLE | PIECE | OUTILLAGE | EPI | CARBURANT | AUTRE
+  unite     String @default("U")
+  stockMini Float  @default(0)
+  // Prix moyen pondere (XOF), pour la valorisation.
+  prixMoyen Int    @default(0)
+  actif     Boolean @default(true)
+  creeLe    DateTime @default(now())
+  archiveLe DateTime?
+
+  mouvements MouvementStock[]
+
+  @@index([categorie])
+  @@map("article")
+}
+
+model MouvementStock {
+  id        String @id @default(cuid())
+  numero    String @unique
+  date      DateTime @default(now())
+  // ENTREE | SORTIE | TRANSFERT | AJUSTEMENT
+  type      String
+  articleId String
+  article   Article @relation(fields: [articleId], references: [id], onDelete: Restrict)
+  magasinId String
+  magasin   Magasin @relation(fields: [magasinId], references: [id], onDelete: Restrict)
+  // Destination pour un transfert.
+  magasinDestId String?
+  magasinDest   Magasin? @relation("MagasinDest", fields: [magasinDestId], references: [id], onDelete: SetNull)
+
+  // Quantite signee par le type : ENTREE +, SORTIE -, AJUSTEMENT +/-.
+  quantite   Float
+  prixUnitaire Int?
+  // Imputation projet (tracabilite de la consommation ; n'alimente pas le
+  // cout projet automatiquement — voir la note sur le costing).
+  projetId   String?
+  reference  String?
+  motif      String?
+
+  creeParId String?
+  creeLe    DateTime @default(now())
+
+  @@index([articleId])
+  @@index([magasinId])
+  @@index([date])
+  @@map("mouvement_stock")
+}

@@ -1,0 +1,64 @@
+name: CI
+
+# Intégration continue FlowNRG (AUD-005).
+# Rejoue, à chaque push / pull request, la chaîne de vérification :
+# typage → tests unitaires + intégration → E2E navigateur.
+# Fichier prêt à l'emploi : il s'activera dès que le dépôt sera hébergé sur
+# GitHub (le projet n'est pas encore versionné en git).
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  verifier:
+    runs-on: ubuntu-latest
+    env:
+      # Secret de session factice pour les étapes non interactives (AUD-002).
+      FLOWRUN_SESSION_SECRET: ci-secret-flowrun-0123456789abcdef
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Installer les dépendances
+        run: npm ci
+
+      - name: Générer le client Prisma
+        run: npx prisma generate
+
+      - name: Vérifier le typage
+        run: npm run typecheck
+
+      - name: Tests unitaires + intégration (base SQLite isolée)
+        run: npm test
+
+      # Audit des dépendances — INFORMATIF, et nommé comme tel (CA-08). Les
+      # vulnérabilités restantes sont toutes de l'outillage build/CLI (next→postcss,
+      # @prisma/* , deepmerge-ts, effect), NON atteignables au runtime de requête ;
+      # l'écart est accepté et documenté dans audit/remediation/07_RESIDUAL_RISKS.md.
+      # Cette étape N'EST PAS une preuve de conformité (pas de continue-on-error
+      # masquant un échec : on rapporte, sans bloquer ni prétendre à un résultat).
+      - name: Audit des dépendances (informatif — écart documenté)
+        run: |
+          echo "Audit arbre complet (informatif) :"
+          npm audit || true
+          echo "::notice::Vulnérabilités restantes = outillage build/CLI, non atteignables au runtime (voir 07_RESIDUAL_RISKS.md)."
+
+      - name: Installer les navigateurs Playwright
+        run: npx playwright install --with-deps chromium
+
+      - name: Tests E2E navigateur
+        run: npm run test:e2e
+
+      - name: Archiver le rapport Playwright
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report
+          retention-days: 7

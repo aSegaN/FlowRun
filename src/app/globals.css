@@ -1,0 +1,288 @@
+@import "tailwindcss";
+
+/* ===========================================================================
+   FlowRun — design system
+   Derive de la charte de marque FLOW NRG (03_Marque_et_communication) :
+     navy livrables #0F2C49 · indigo logo #0F1A46 · bleu onde #0CB5EB
+   Le bleu onde reste un accent, jamais un aplat de fond : la charte demande
+   de le reserver aux elements de marque. Le vert et le teal sont exclus de
+   l'identite ; ils ne subsistent que comme couleurs semantiques de statut
+   (« paye », « conforme »), ou l'ambiguite serait couteuse.
+   =========================================================================== */
+
+@custom-variant dark (&:where([data-theme="sombre"], [data-theme="sombre"] *));
+
+@theme {
+  /* --- Marque --- */
+  --color-navy-50: #eef2f7;
+  --color-navy-100: #d6e0eb;
+  --color-navy-200: #adc1d7;
+  --color-navy-300: #7f9cbd;
+  --color-navy-400: #52769f;
+  --color-navy-500: #2f5580;
+  --color-navy-600: #1b3f66;
+  --color-navy-700: #0f2c49;
+  --color-navy-800: #0b2138;
+  --color-navy-900: #081829;
+  --color-navy-950: #050f1b;
+
+  --color-indigo-marque: #0f1a46;
+  --color-encre: #0d1540;
+
+  --color-onde-50: #e6f7fe;
+  --color-onde-100: #c2ecfc;
+  --color-onde-200: #8ddcf8;
+  --color-onde-300: #4fc8f2;
+  --color-onde-400: #0cb5eb;
+  --color-onde-500: #0795c4;
+  --color-onde-600: #06769c;
+  --color-onde-700: #075c79;
+
+  --font-sans: var(--police-sans);
+  --font-mono: var(--police-mono);
+
+  --radius-xs: 0.25rem;
+  --radius-sm: 0.375rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
+
+  --shadow-carte: 0 1px 2px 0 rgb(13 21 64 / 0.04), 0 1px 3px 0 rgb(13 21 64 / 0.06);
+  --shadow-releve: 0 4px 6px -1px rgb(13 21 64 / 0.07), 0 2px 4px -2px rgb(13 21 64 / 0.05);
+  --shadow-flottant: 0 12px 28px -8px rgb(13 21 64 / 0.18), 0 4px 10px -4px rgb(13 21 64 / 0.1);
+}
+
+/* --- Jetons semantiques : clair (defaut) --- */
+:root {
+  --police-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+  --police-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+
+  --fond: #f5f7fa;
+  --fond-motif: #eef1f6;
+  --surface: #ffffff;
+  --surface-douce: #f7f9fc;
+  --surface-survol: #f0f4f9;
+  --bordure: #e3e8ef;
+  --bordure-forte: #cfd7e3;
+
+  --texte: #0b2138;
+  --texte-doux: #5b6b7f;
+  /* Texte atténué — assombri pour respecter le contraste AA (WCAG 1.4.3) sur fond clair. */
+  --texte-faible: #5b6a7d;
+  --texte-inverse: #ffffff;
+
+  --primaire: #0f2c49;
+  --primaire-survol: #1b3f66;
+  --primaire-doux: #eef2f7;
+  --primaire-texte: #ffffff;
+
+  /* --accent sert aussi de couleur de TEXTE (liens, libellés) : porté à un bleu
+     assez sombre pour le contraste AA sur blanc (4,8:1, WCAG 1.4.3 — CA-07).
+     Le cyan vif d'origine reste pour les accents décoratifs (--accent-vif, anneau). */
+  --accent: #0a7ba3;
+  --accent-vif: #0cb5eb;
+  --accent-doux: #e6f7fe;
+  /* Accent encore plus sombre pour le texte sur fond accent-doux (chips, AA). */
+  --accent-contraste: #0b6786;
+
+  --anneau: #0cb5eb;
+
+  /* Statuts */
+  --neutre-fond: #eef1f6;
+  --neutre-texte: #44566b;
+  --info-fond: #e6f4fd;
+  --info-texte: #0b5e8a;
+  --succes-fond: #e7f4ec;
+  --succes-texte: #1a6b40;
+  --attention-fond: #fdf3e2;
+  --attention-texte: #8a5a08;
+  --danger-fond: #fdecec;
+  --danger-texte: #9b2222;
+
+  --barre-laterale: #0b2138;
+  --barre-laterale-texte: #c6d2e0;
+  --barre-laterale-actif: #13314f;
+  --barre-laterale-titre: #8299b2;
+
+  color-scheme: light;
+}
+
+/* --- Jetons semantiques : sombre --- */
+[data-theme="sombre"] {
+  --fond: #070e1a;
+  --fond-motif: #0a1424;
+  --surface: #0e1a2b;
+  --surface-douce: #122134;
+  --surface-survol: #16293f;
+  --bordure: #1e3148;
+  --bordure-forte: #2b4461;
+
+  --texte: #e6edf6;
+  --texte-doux: #9db0c6;
+  --texte-faible: #71849a;
+  --texte-inverse: #07121f;
+
+  --primaire: #1f4f7d;
+  --primaire-survol: #2a6397;
+  --primaire-doux: #12263c;
+  --primaire-texte: #f2f7fd;
+
+  --accent: #4fc8f2;
+  --accent-vif: #0cb5eb;
+  --accent-doux: #0d2838;
+  /* En thème sombre, l'accent clair sur accent-doux sombre contraste déjà fortement. */
+  --accent-contraste: #7cd6f5;
+
+  --anneau: #4fc8f2;
+
+  --neutre-fond: #182840;
+  --neutre-texte: #a8bace;
+  --info-fond: #102c40;
+  --info-texte: #7fcdf2;
+  --succes-fond: #0f2b1f;
+  --succes-texte: #6fd39c;
+  --attention-fond: #2e2410;
+  --attention-texte: #e9bd63;
+  --danger-fond: #341617;
+  --danger-texte: #f08d8d;
+
+  --barre-laterale: #060d18;
+  --barre-laterale-texte: #9db0c6;
+  --barre-laterale-actif: #122134;
+  --barre-laterale-titre: #8299b2;
+
+  color-scheme: dark;
+}
+
+@layer base {
+  * {
+    border-color: var(--bordure);
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: var(--fond);
+    color: var(--texte);
+    font-family: var(--police-sans);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* Chiffres alignes : indispensable pour des colonnes de montants lisibles. */
+  .tabulaire,
+  table td,
+  table th {
+    font-variant-numeric: tabular-nums;
+  }
+
+  h1, h2, h3, h4 {
+    letter-spacing: -0.015em;
+    font-weight: 600;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--anneau);
+    outline-offset: 2px;
+    border-radius: 3px;
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--accent-vif) 28%, transparent);
+  }
+
+  /* Barres de defilement discretes */
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--texte-faible) 35%, transparent);
+    border-radius: 999px;
+    border: 3px solid transparent;
+    background-clip: content-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in srgb, var(--texte-faible) 60%, transparent);
+    background-clip: content-box;
+  }
+}
+
+@layer components {
+  .carte {
+    background-color: var(--surface);
+    border: 1px solid var(--bordure);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-carte);
+  }
+
+  .surface-douce {
+    background-color: var(--surface-douce);
+  }
+
+  /* Fond de la page d'authentification : degrade navy + onde discrete */
+  .fond-auth {
+    background:
+      radial-gradient(900px 500px at 12% 8%, rgb(12 181 235 / 0.16), transparent 60%),
+      radial-gradient(800px 600px at 88% 92%, rgb(15 26 70 / 0.55), transparent 65%),
+      linear-gradient(145deg, #0b2138 0%, #0f2c49 45%, #0f1a46 100%);
+  }
+}
+
+@layer utilities {
+  .quadrillage {
+    background-image:
+      linear-gradient(to right, color-mix(in srgb, var(--bordure) 60%, transparent) 1px, transparent 1px),
+      linear-gradient(to bottom, color-mix(in srgb, var(--bordure) 60%, transparent) 1px, transparent 1px);
+    background-size: 32px 32px;
+  }
+
+  .apparition {
+    animation: apparition 0.24s ease-out both;
+  }
+
+  .glissement {
+    animation: glissement 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .pulsation {
+    animation: pulsation 1.6s ease-in-out infinite;
+  }
+}
+
+@keyframes apparition {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes glissement {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes pulsation {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+
+@media print {
+  .sans-impression { display: none !important; }
+  body { background: #fff; color: #000; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

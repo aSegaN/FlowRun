@@ -1,0 +1,23 @@
+node_modules
+.next
+out
+build
+.env
+.env.local
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+.DS_Store
+coverage
+sauvegardes/*.db
+sauvegardes/*.zip
+public/televersements/*
+!public/televersements/.gitkeep
+
+# Tests E2E (Playwright)
+tests/e2e/.auth
+playwright-report
+test-results
+blob-report
+.playwright
