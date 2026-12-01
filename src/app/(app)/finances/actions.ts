@@ -12,6 +12,7 @@ import { attribuerNumero } from "@/lib/numerotation";
 import { tracer } from "@/lib/audit";
 import { recalculerReglementFacture, resteImputableVerrouille } from "@/lib/reglement";
 import { executerAvecReessais, ErreurMetier } from "@/lib/concurrence";
+import { enregistrerFichier } from "@/lib/stockage";
 import { calculerLigne } from "@/lib/ventes";
 
 export type EtatAction = { ok?: boolean; message?: string; erreurs?: Record<string, string> };
@@ -320,6 +321,68 @@ export async function creerDepense(_etat: EtatAction, donnees: FormData): Promis
   }
   revalidatePath("/finances/depenses");
   redirect(`/finances/dépenses?créée=${identifiant}`);
+}
+
+/**
+ * CA-12 — Rattache une pièce justificative à une dépense. Intégré au système
+ * documentaire existant (pas de second stockage) : le fichier est enregistré via
+ * `enregistrerFichier` (allowlist + magic bytes), un `Document` est créé et
+ * rattaché au même tiers/projet que la dépense, et son id est stocké dans
+ * `Depense.justificatif`. La consultation réutilise `/api/documents/[id]` et
+ * toutes ses protections (confidentialité, en-têtes, CSP).
+ */
+export async function attacherJustificatifDepense(
+  depenseId: string,
+  _etat: EtatAction,
+  donnees: FormData,
+): Promise<EtatAction> {
+  try {
+    const session = await exigerPermissionAction("depense.modifier");
+    const depense = await prisma.depense.findUnique({ where: { id: depenseId } });
+    if (!depense) return { message: "Dépense introuvable." };
+
+    const fichier = donnees.get("justificatif");
+    if (!(fichier instanceof File) || fichier.size === 0) {
+      return { erreurs: { justificatif: "Sélectionnez un fichier justificatif." } };
+    }
+
+    let enregistre;
+    try {
+      enregistre = await enregistrerFichier(fichier); // valide extension + magic bytes (AUD-011/CA-17)
+    } catch (err) {
+      return { erreurs: { justificatif: err instanceof Error ? err.message : "Fichier refusé." } };
+    }
+
+    const document = await prisma.document.create({
+      data: {
+        nom: `Justificatif ${depense.numero}`,
+        fichier: enregistre.fichier,
+        typeMime: enregistre.typeMime,
+        tailleOctets: enregistre.tailleOctets,
+        categorie: "AUTRE",
+        confidentialite: "C1",
+        tiersId: depense.tiersId,
+        projetId: depense.projetId,
+        collaborateurId: depense.collaborateurId,
+        televersePar: session.id,
+      },
+    });
+    await prisma.depense.update({ where: { id: depenseId }, data: { justificatif: document.id } });
+
+    await tracer({
+      action: "MODIFICATION",
+      entite: "Depense",
+      entiteId: depenseId,
+      session,
+      resume: `Justificatif rattaché à la dépense ${depense.numero} (document ${document.id}).`,
+    });
+
+    revalidatePath(`/finances/depenses`);
+    return { ok: true, message: "Justificatif rattaché." };
+  } catch (e) {
+    if (e instanceof ErreurAutorisation) return { message: e.message };
+    throw e;
+  }
 }
 
 /** Approbation d'une depense — separation : approuveur distinct du saisisseur. */

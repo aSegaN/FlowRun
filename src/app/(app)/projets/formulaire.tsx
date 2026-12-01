@@ -263,7 +263,7 @@ export function FormulaireProjet({
             {sites.length === 0 ? (
               <p className="text-[13px] text-[var(--texte-doux)]">
                 Aucun site n&apos;est encore reference.{" "}
-                <Link href="/sites/nouveau" className="text-[var(--accent)] hover:underline">
+                <Link href="/sites/nouveau" className="text-[var(--accent)] underline">
                   Créez-en un
                 </Link>{" "}
                 pour pouvoir le rattacher.

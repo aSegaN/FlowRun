@@ -94,7 +94,7 @@ export function FormulaireTiers({
                     className={cn(
                       "cursor-pointer rounded-full border px-3.5 py-1.5 text-[13px] font-medium transition-colors",
                       actif
-                        ? "border-[var(--accent)] bg-[var(--accent-doux)] text-[var(--accent)]"
+                        ? "border-[var(--accent)] bg-[var(--accent-doux)] text-[var(--accent-contraste)]"
                         : "border-[var(--bordure-forte)] text-[var(--texte-doux)] hover:bg-[var(--surface-survol)]",
                     )}
                   >

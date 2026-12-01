@@ -2,6 +2,7 @@ import "server-only";
 import { redirect } from "next/navigation";
 import { lireSession, type UtilisateurSession } from "@/lib/session";
 import { RESSOURCES } from "@/lib/catalogue";
+import { tracer } from "@/lib/audit";
 
 /**
  * Controle d'acces — toujours cote serveur.
@@ -125,9 +126,7 @@ export async function exigerPermissionAction(codePermission: string): Promise<Ut
   if (!session) throw new ErreurAutorisation("Session expiree. Reconnectez-vous.", "NON_AUTHENTIFIE");
   const moduleCode = moduleDeLaPermission(codePermission);
   if (moduleCode && !session.modules.has(moduleCode)) {
-    // CA-05 : tout refus est tracé (couvre les ~98 gardes serveur, pas seulement
-    // les 9 actions corrigées). Import différé pour éviter un cycle de modules.
-    const { tracer } = await import("@/lib/audit");
+    // CA-05 : tout refus est tracé (couvre les ~98 gardes serveur).
     await tracer({
       action: "ACCES_REFUSE", entite: "Action", session,
       resume: `Refus : module « ${moduleCode} » inaccessible pour « ${codePermission} ».`,
@@ -138,7 +137,6 @@ export async function exigerPermissionAction(codePermission: string): Promise<Ut
     );
   }
   if (!session.estSuperAdmin && !session.permissions.has(codePermission)) {
-    const { tracer } = await import("@/lib/audit");
     await tracer({
       action: "ACCES_REFUSE", entite: "Action", session,
       resume: `Refus : permission « ${codePermission} » manquante.`,
