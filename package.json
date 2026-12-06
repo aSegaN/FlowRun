@@ -20,7 +20,8 @@
     "test:e2e": "playwright test",
     "docs:permissions": "tsx scripts/generer-permissions.ts",
     "benchmark": "tsx scripts/benchmark.ts",
-    "test:coverage": "vitest run --coverage"
+    "test:coverage": "vitest run --coverage",
+    "admin:reset": "tsx scripts/reinitialiser-admin.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

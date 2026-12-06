@@ -40,8 +40,10 @@ export default async function MiseEnPageRacine({ children }: { children: React.R
   return (
     <html lang="fr" suppressHydrationWarning>
       <head>
-        {/* Applique le theme avant la premiere peinture : pas de clignotement. */}
-        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: SCRIPT_THEME }} />
+        {/* Applique le theme avant la premiere peinture : pas de clignotement.
+            `suppressHydrationWarning` : React ne resérialise pas l'attribut `nonce`
+            côté client (sécurité), d'où un écart serveur/client attendu et bénin. */}
+        <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: SCRIPT_THEME }} />
       </head>
       <body className={inter.className}>{children}</body>
     </html>
