@@ -16,6 +16,7 @@ import {
 } from "@/lib/ventes";
 import { recalculerReglementFacture, resteImputableVerrouille } from "@/lib/reglement";
 import { executerAvecReessais, ErreurMetier } from "@/lib/concurrence";
+import { notifierParPermission } from "@/lib/notifications";
 
 export type EtatAction = { ok?: boolean; message?: string; erreurs?: Record<string, string> };
 
@@ -415,6 +416,21 @@ export async function facturerCommande(id: string, _etat: EtatAction, donnees: F
       session,
       resume: `Facture ${facture.numero} ${estAcompte ? `(acompte ${v.pourcentageAcompte} %)` : "totale"} emise depuis la commande ${commande.numero}.`,
     });
+
+    // Informe la finance (hors émetteur) qu'une facture attend encaissement.
+    await notifierParPermission(
+      "encaissement.creer",
+      {
+        type: "FACTURE_A_ENCAISSER",
+        niveau: "INFO",
+        titre: "Nouvelle facture émise",
+        message: `${facture.numero} — ${facture.totalTTC} F CFA à encaisser.`,
+        lien: `/commercial/factures/${facture.id}`,
+        entite: "PieceVente",
+        entiteId: facture.id,
+      },
+      [session.id],
+    );
     nouvelId = facture.id;
   } catch (e) {
     if (e instanceof ErreurAutorisation) return { message: e.message };

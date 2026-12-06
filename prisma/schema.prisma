@@ -49,9 +49,41 @@ model Utilisateur {
   sessions     Session[]
   journaux     JournalAudit[]
   collaborateur Collaborateur?
+  notifications Notification[]
 
   @@index([actif])
   @@map("utilisateur")
+}
+
+// ---------------------------------------------------------------------------
+// Notifications in-app : alertes adressees a un utilisateur pour une tache ou un
+// evenement important (demande a approuver, incident grave, facture en retard...).
+// Un canal e-mail optionnel (src/lib/email.ts) peut relayer les niveaux eleves.
+// ---------------------------------------------------------------------------
+model Notification {
+  id            String   @id @default(cuid())
+  utilisateurId String
+  utilisateur   Utilisateur @relation(fields: [utilisateurId], references: [id], onDelete: Cascade)
+
+  // Code technique de l'evenement (ex. DEMANDE_ACHAT_A_APPROUVER).
+  type    String
+  // INFO | SUCCES | ALERTE | CRITIQUE — pilote l'affichage et le relai e-mail.
+  niveau  String  @default("INFO")
+  titre   String
+  message String
+  // Lien interne vers la piece concernee (ex. /achats/demandes/<id>).
+  lien    String?
+  // Rattachement a une entite, pour dedoublonnage/navigation.
+  entite   String?
+  entiteId String?
+
+  lu    Boolean  @default(false)
+  luLe  DateTime?
+  creeLe DateTime @default(now())
+
+  @@index([utilisateurId, lu])
+  @@index([creeLe])
+  @@map("notification")
 }
 
 model Session {

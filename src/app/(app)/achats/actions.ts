@@ -19,6 +19,7 @@ import {
 } from "@/lib/achats";
 import { recalculerPaiementFacture, resteAPayerVerrouille } from "@/lib/paiement-achat";
 import { executerAvecReessais, ErreurMetier } from "@/lib/concurrence";
+import { notifierParPermission } from "@/lib/notifications";
 
 export type EtatAction = { ok?: boolean; message?: string; erreurs?: Record<string, string> };
 
@@ -108,6 +109,21 @@ export async function creerDemande(_etat: EtatAction, donnees: FormData): Promis
       session,
       resume: `Demande d'achat ${cree.numero} soumise — ${v.objet} (${totaux.totalTTC} F CFA).`,
     });
+
+    // Notifie les approbateurs (hors demandeur) qu'une demande attend validation.
+    await notifierParPermission(
+      "demande_achat.valider",
+      {
+        type: "DEMANDE_ACHAT_A_APPROUVER",
+        niveau: "ALERTE",
+        titre: "Demande d'achat à approuver",
+        message: `${cree.numero} — ${v.objet} (${totaux.totalTTC} F CFA) attend votre approbation.`,
+        lien: `/achats/demandes/${cree.id}`,
+        entite: "PieceAchat",
+        entiteId: cree.id,
+      },
+      [session.id],
+    );
     identifiant = cree.id;
   } catch (e) {
     if (e instanceof ErreurAutorisation) return { message: e.message };

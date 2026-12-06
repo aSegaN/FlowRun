@@ -9,6 +9,7 @@ import { erreursDeChamps } from "@/lib/validation";
 import { attribuerNumero } from "@/lib/numerotation";
 import { criticite } from "@/lib/qhse";
 import { tracer } from "@/lib/audit";
+import { notifierParPermission } from "@/lib/notifications";
 
 export type EtatAction = { ok?: boolean; message?: string; erreurs?: Record<string, string> };
 
@@ -45,6 +46,23 @@ export async function creerIncident(_etat: EtatAction, donnees: FormData): Promi
       });
     });
     await tracer({ action: "CREATION", entite: "Incident", entiteId: cree.id, session, resume: `Incident ${cree.numero} déclaré — ${v.titre}.` });
+
+    // Incident grave/critique : alerte les responsables QHSE (hors déclarant).
+    if (v.gravite === "GRAVE" || v.gravite === "CRITIQUE") {
+      await notifierParPermission(
+        "incident.modifier",
+        {
+          type: "INCIDENT_GRAVE",
+          niveau: v.gravite === "CRITIQUE" ? "CRITIQUE" : "ALERTE",
+          titre: `Incident ${v.gravite.toLowerCase()} déclaré`,
+          message: `${cree.numero} — ${v.titre}${v.avecArret ? " (avec arrêt de travail)" : ""}.`,
+          lien: `/qhse/incidents/${cree.id}`,
+          entite: "Incident",
+          entiteId: cree.id,
+        },
+        [session.id],
+      );
+    }
     identifiant = cree.id;
   } catch (e) {
     if (e instanceof ErreurAutorisation) return { message: e.message };
