@@ -34,8 +34,8 @@ Les rapports historiques ne sont pas modifiés (traçabilité).
 | 2 | Pas de vuln. critique/élevée exploitable | ✅ | ✅ | runtime assaini ; outillage documenté (`07`) |
 | 3 | Pas de corruption financière | ❌ (CA-01/02) | ✅ | `finances-encaissement`, `achats-paiement`, `commercial-avoir` |
 | 4 | RBAC non contournable | ❌ (CA-03/05/13) | ✅ | `rbac-refus`, `documents-confidentialite` |
-| 6 | Tests probants | ❌ (CA-06) | 🟡 **nettement amélioré** | 28 tests de Server Actions réelles ; 3 tests historiques à nettoyer |
-| 7 | Couverture d'audit suffisante | ❌ | 🟡 | couverture d'exigences établie ; couverture de code non mesurée |
+| 6 | Tests probants | ❌ (CA-06) | ✅ | Server Actions réelles + **couverture mesurée** (seuils en CI) ; test « câblage » non probant retiré |
+| 7 | Couverture d'audit suffisante | ❌ | 🟡 | couverture d'exigences établie ; **couverture de code mesurée** (`src/lib` 61,5 % lignes / 81,8 % branches ; cœur financier 88,8 %) ; reste l'E2E UI écran-par-écran |
 
 ## Estimation honnête de maturité
 
@@ -47,19 +47,23 @@ plan**. Cette remédiation ne prétend pas au contraire :
   tracé ; la confidentialité documentaire est cloisonnée ; la base de test exerce
   enfin le code applicatif réel ; la concurrence est testée en configuration
   réelle ; l'accessibilité AA est vérifiée sur 22 pages.
+- **Désormais acquis aussi** (finitions de preuve) : couverture de code **mesurée
+  et gardée en CI** ; CA-06, CA-13, CA-16 passés à **VALIDÉE** (17/17).
 - **Manque pour un Grade S crédible** (travaux de **démonstration**, non de
-  correction) : couverture de **code mesurée** (`vitest --coverage`), E2E métier
-  **écran par écran** sur chaque module, matrice exigences→tests exhaustive,
-  modélisation des **remboursements**, et validation **SYSCOHADA** par un
-  expert-comptable.
+  correction) : **E2E métier écran par écran** sur chaque module, matrice
+  exigences→tests exhaustive, élévation de la couverture de code au-delà du cœur
+  financier, modélisation des **remboursements**, et validation **SYSCOHADA** par
+  un expert-comptable.
 
 ## Actions recommandées avant de solliciter le contre-audit
 
-1. Clore CA-06 (retirer les 3 tests non probants ; ajouter `--coverage` avec seuil).
-2. Étendre l'E2E métier (devis→commande→facture→encaissement→avoir par l'UI).
-3. Ajouter des tests directs pour CA-13 (session sans rôle) et CA-16 (en-têtes du
-   fichier servi) afin de passer de « CORRIGÉE À VÉRIFIER » à « VALIDÉE ».
-4. Mesurer et publier la couverture de code ; ne déclarer aucun chiffre sans méthode.
+1. ~~Clore CA-06 ; mesurer la couverture~~ — **fait** (couverture v8 + seuils CI).
+2. ~~Tests directs CA-13 / CA-16~~ — **fait** (`deny-by-default.test.ts`,
+   `documents-entetes.test.ts`).
+3. **Restant** : E2E métier UI (devis→commande→facture→encaissement→avoir),
+   écran par écran sur chaque module.
+4. **Restant** : élever la couverture hors cœur financier ; modéliser les
+   remboursements ; validation SYSCOHADA par un expert-comptable.
 
 ## Conclusion
 

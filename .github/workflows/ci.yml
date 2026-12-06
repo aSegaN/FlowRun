@@ -34,8 +34,8 @@ jobs:
       - name: Vérifier le typage
         run: npm run typecheck
 
-      - name: Tests unitaires + intégration (base SQLite isolée)
-        run: npm test
+      - name: Tests unitaires + intégration + couverture (seuils bloquants)
+        run: npm run test:coverage
 
       # Audit des dépendances — INFORMATIF, et nommé comme tel (CA-08). Les
       # vulnérabilités restantes sont toutes de l'outillage build/CLI (next→postcss,

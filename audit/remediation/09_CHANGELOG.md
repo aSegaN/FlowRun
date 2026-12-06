@@ -49,6 +49,24 @@
   (plus de `continue-on-error` masquant un échec présenté comme conformité) (CA-08).
 - **Dépôt git local initialisé** (`git init`, 1 commit baseline, sans distant) (CA-08).
 
+## Finitions de preuve (2ᵉ itération)
+
+- **`src/lib/session.ts`** — logique des modules extraite en fonction pure
+  `calculerModulesAccessibles` (testable) ; `autorisation.ts` importe `tracer`
+  **statiquement** (corrige une régression de build de `/connexion`).
+- **`vitest.config.ts`** — **couverture v8** sur `src/lib/**` + seuils bloquants
+  (lignes 55 %, branches 75 %) ; script `npm run test:coverage`.
+- **`.github/workflows/ci.yml`** — étape de tests passée à `test:coverage` (seuils
+  de couverture bloquants en CI).
+- **`tests/deny-by-default.test.ts`** (nouveau) — CA-13 (sans rôle → noyau seul).
+- **`tests/actions/documents-entetes.test.ts`** (nouveau) — CA-16 (CSP sandbox +
+  nosniff sur le fichier servi).
+- **`tests/autorisation.test.ts`** — test « câblage » par recherche de chaîne
+  **retiré** (non probant, CA-06).
+- **Couverture mesurée** : `src/lib` 61,5 % lignes / 81,8 % branches ; cœur
+  financier/RBAC 88,8 % lignes.
+- **Statuts** : CA-06, CA-13, CA-16 → **VALIDÉE** (17/17).
+
 ## Documentation
 
 - **`audit/remediation/`** (nouveau) — 9 livrables de remédiation.

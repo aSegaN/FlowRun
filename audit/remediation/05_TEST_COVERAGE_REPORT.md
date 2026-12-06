@@ -41,23 +41,46 @@ passent après correction.
 | Numéro unique sous concurrence | `upsert`+`increment` atomique | `attribuerNumero` | `concurrence` | ✅ |
 | Justificatif de dépense | Document rattaché | `attacherJustificatifDepense` | `depense-justificatif` | ✅ |
 
-## 4. Mesures de couverture — méthode et honnêteté
+## 4. Mesures de couverture — méthode et chiffres
 
-- **Couverture de code** : non mesurée automatiquement dans ce lot (pas de
-  `--coverage` exécuté). **Non déclarée** faute de méthode de calcul ici.
+**Méthode** : provider **v8** (`@vitest/coverage-v8`), périmètre `src/lib/**`
+(logique métier), commande `npm run test:coverage` (`vitest run --coverage`).
+Seuils plancher appliqués dans `vitest.config.ts` : lignes 55 %, branches 75 %.
+
+- **Couverture de code `src/lib/**`** (constatée) :
+  **Lignes 61,5 % · Branches 81,8 % · Instructions 61,5 %** (2780/4523 lignes).
+  Le reste non couvert est surtout du code d'export/rapports non exercé par les
+  tests ; la **logique porteuse d'invariantes** est, elle, fortement couverte :
+
+  | Module critique | Lignes | Branches |
+  |---|---:|---:|
+  | `ventes.ts` | 100 % | 91 % |
+  | `reglement.ts` | 91 % | 64 % |
+  | `paiement-achat.ts` | 91 % | 56 % |
+  | `autorisation.ts` | 83 % | 93 % |
+  | `concurrence.ts` | 79 % | 36 % |
+  | `numerotation.ts` | 77 % | 100 % |
+  | **Ensemble (ces 6)** | **88,8 %** | **82 %** |
+
 - **Couverture d'exigences** (invariantes financières + RBAC + confidentialité) :
   les 8 exigences du §3 sont couvertes par un test exécutant la fonction réelle.
-- **Couverture de workflow** : les 5 chaînes restent couvertes par
-  `tests/integration/chaine-*.test.ts` (niveau intégration) ; l'E2E navigateur
-  couvre connexion + navigation + accessibilité, pas chaque écran CRUD→export.
-- **Totaux exécutés** : `npx vitest run` → **219 tests** (26 fichiers) ;
-  `npx playwright test` → voir `06`.
+- **Couverture de workflow** : 5 chaînes couvertes en **intégration**
+  (`tests/integration/chaine-*.test.ts`) ; E2E navigateur = connexion, navigation,
+  accessibilité (22 pages). **Non couvert** : E2E UI écran-par-écran (CRUD→export).
+- **Totaux exécutés** : `npx vitest run` → **223 tests** (28 fichiers) ;
+  `npx playwright test` → **34 tests** (voir `06`).
 
-## 5. Limites assumées (CA-06 non entièrement clos)
+## 5. Nettoyage des tests non probants + limite restante
 
-Les 3 tests non probants signalés par le contre-audit
-(`autorisation.test.ts` câblage par recherche de chaîne, `it.each` dupliqué,
-`couverture-modules.test.ts` « cycle de maintenance » en `prisma.update`) n'ont
-**pas** été retirés : ils restent présents mais ne constituent plus l'unique
-preuve, désormais fournie par les tests de Server Actions réelles. Leur nettoyage
-est une amélioration de qualité restante (statut CA-06 : EN COURS).
+- Le test **« câblage » par recherche de chaîne** (`autorisation.test.ts`) a été
+  **retiré** : il lisait le source sans l'exécuter. La séparation des tâches est
+  désormais couverte par le test de la fonction réelle `controleSeparationDesTaches`
+  (it.each) et par l'exécution des modules d'actions réels.
+- Les deux autres (it.each sur le helper pur ; cycle de maintenance en intégration)
+  sont **conservés** car ce sont des tests légitimes (fonction pure / intégration
+  Prisma), non des pseudo-preuves par chaîne de caractères.
+- **Limite restante, non blocante** : un **E2E métier UI écran-par-écran**
+  (devis→commande→facture→encaissement par l'interface). Le chaînage est déjà
+  prouvé au niveau intégration (`chaine-commerciale.test.ts`) et sur les actions
+  réelles (`encaisserFacture`, `creerAvoir`). C'est un travail de **démonstration**
+  (cf. `08`), pas une correction d'anomalie.

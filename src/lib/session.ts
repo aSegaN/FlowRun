@@ -20,6 +20,33 @@ export type UtilisateurSession = {
   estSuperAdmin: boolean;
 };
 
+/**
+ * Détermine les modules accessibles (logique pure, testable — CA-13).
+ *
+ * Règle « deny by default » : un module noyau est toujours accessible ; un module
+ * non-noyau l'est si **au moins un** des rôles de l'utilisateur n'est pas restreint
+ * dessus. Un utilisateur **sans rôle** n'obtient donc que les modules noyau (plus
+ * de fail-open). Le super administrateur garde tous les modules actifs.
+ */
+export function calculerModulesAccessibles(
+  idsRoles: Set<string>,
+  modules: { code: string; noyau: boolean; restrictions: { roleId: string }[] }[],
+  estSuperAdmin: boolean,
+): Set<string> {
+  const accessibles = new Set<string>();
+  for (const m of modules) {
+    if (m.noyau) {
+      accessibles.add(m.code);
+      continue;
+    }
+    const rolesRestreints = new Set(m.restrictions.map((r) => r.roleId));
+    const auMoinsUnRoleOuvert = [...idsRoles].some((id) => !rolesRestreints.has(id));
+    if (auMoinsUnRoleOuvert) accessibles.add(m.code);
+  }
+  if (estSuperAdmin) for (const m of modules) accessibles.add(m.code);
+  return accessibles;
+}
+
 export async function ouvrirSession(utilisateurId: string) {
   const jeton = genererJetonSession();
   const entetes = await headers();
@@ -97,21 +124,7 @@ export const lireSession = cache(async (): Promise<UtilisateurSession | null> =>
     include: { restrictions: true },
   });
   const idsRoles = new Set(u.roles.map((r) => r.roleId));
-  const modulesAccessibles = new Set<string>();
-  for (const m of modules) {
-    if (m.noyau) {
-      modulesAccessibles.add(m.code);
-      continue;
-    }
-    const rolesRestreints = new Set(m.restrictions.map((r) => r.roleId));
-    const auMoinsUnRoleOuvert = [...idsRoles].some((id) => !rolesRestreints.has(id));
-    // CA-13 — deny by default : un utilisateur SANS rôle n'accède qu'au noyau.
-    // (On a retiré la clause `idsRoles.size === 0` qui ouvrait tous les modules.)
-    if (auMoinsUnRoleOuvert) modulesAccessibles.add(m.code);
-  }
-  // Le super administrateur garde la main sur tous les modules actifs, pour
-  // pouvoir corriger une restriction posee par erreur.
-  if (estSuperAdmin) modules.forEach((m) => modulesAccessibles.add(m.code));
+  const modulesAccessibles = calculerModulesAccessibles(idsRoles, modules, estSuperAdmin);
 
   return {
     id: u.id,

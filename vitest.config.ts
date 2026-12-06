@@ -17,6 +17,16 @@ export default defineConfig({
       DATABASE_URL: URL_BASE_TEST_RUNTIME,
       FLOWRUN_SESSION_SECRET: "test-secret-flowrun-vitest-0123456789",
     },
+    // Couverture de code mesurée (CA-06) : provider v8 sur la logique métier.
+    // Seuils = plancher sous les valeurs constatées (méthode documentée dans
+    // audit/remediation/05_TEST_COVERAGE_REPORT.md), pour détecter une régression
+    // de couverture sans être fragile.
+    coverage: {
+      provider: "v8",
+      include: ["src/lib/**"],
+      reporter: ["text-summary"],
+      thresholds: { lines: 55, branches: 75, statements: 55 },
+    },
   },
   resolve: {
     alias: {

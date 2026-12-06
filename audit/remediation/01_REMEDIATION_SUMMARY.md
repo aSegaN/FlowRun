@@ -25,7 +25,7 @@ déploiement, aucune donnée métier altérée, rapports historiques conservés.
 ## Fiabilité, preuve et finitions
 
 - **Tests applicatifs réels (CA-06)** — harnais + 6 suites de Server Actions,
-  démarche red→green sur les P1. `npx vitest run` → **219 tests**.
+  démarche red→green sur les P1. `npx vitest run` → **223 tests**.
 - **Concurrence réelle (CA-09)** — `connection_limit=1` retiré ; pool réel + réessai.
 - **Accessibilité (CA-07)** — `--accent` porté au contraste AA ; audit axe élargi
   à 22 pages + clavier + restitution d'erreurs (résultat dans `06`).
@@ -38,9 +38,11 @@ déploiement, aucune donnée métier altérée, rapports historiques conservés.
 
 ## Bilan des statuts (détail : `02`)
 
-**14 VALIDÉE** (dont CA-07 : E2E a11y 34/34, 0 violation), **2 CORRIGÉE À
-VÉRIFIER** (CA-13, CA-16), **1 EN COURS** (CA-06 : nettoyage de 3 tests
-historiques), **0 BLOQUÉE**. **Les 4 anomalies P1 sont VALIDÉE.**
+**17/17 VALIDÉE** après les finitions de preuve (CA-06 : couverture de code
+mesurée + seuils CI ; CA-13 : `calculerModulesAccessibles` testé ; CA-16 :
+en-têtes du fichier servi testés). **0 CORRIGÉE À VÉRIFIER, 0 EN COURS,
+0 BLOQUÉE. Les 4 anomalies P1 sont VALIDÉE.** Seul reste un item de
+**démonstration** non blocant : l'E2E métier UI écran-par-écran.
 
 ## Limites persistantes (détail : `07`)
 

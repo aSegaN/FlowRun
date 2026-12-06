@@ -5,7 +5,7 @@
 | Contrôle | Commande | Résultat |
 |---|---|---|
 | Typage | `npx tsc --noEmit` | **0 erreur** |
-| Tests unitaires + intégration + actions | `npx vitest run` | **219 tests verts** (26 fichiers) |
+| Tests unitaires + intégration + actions | `npx vitest run` | **223 tests verts** (28 fichiers) |
 | Tests E2E navigateur + accessibilité | `npx playwright test` | **34 tests verts** |
 | Build de production | `npm run build` | **réussi** (`ƒ Middleware 34,4 kB`) |
 | Audit dépendances | `npm audit` / `--omit=dev` | voir `07` (outillage build/CLI, non runtime) |
@@ -31,7 +31,7 @@
 
 - **Workflows** : les 5 chaînes (`tests/integration/chaine-*.test.ts`) restent
   vertes ; parcours de connexion + navigation inter-modules (E2E) verts.
-- **Permissions / modules** : 219 tests, dont RBAC, confidentialité, séparation
+- **Permissions / modules** : 223 tests, dont RBAC, confidentialité, séparation
   des tâches — aucun parcours légitime retiré. Les corrections CA-05/CA-13
   **resserrent** l'accès sans supprimer de fonctionnalité (un utilisateur habilité
   conserve ses accès ; cf. tests « non-régression » dans

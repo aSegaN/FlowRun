@@ -1,6 +1,4 @@
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { peut, peutUneDe, moduleAccessible, controleSeparationDesTaches, peutLireDossierRh } from "@/lib/autorisation";
 import { resoudrePermissions, toutesLesPermissions, ROLES, MODULES, RESSOURCES } from "@/lib/catalogue";
 import type { UtilisateurSession } from "@/lib/session";
@@ -191,25 +189,10 @@ describe("acces aux pieces d'un dossier du personnel", () => {
   });
 });
 
-// AUD-001 — cablage : les actions engageantes passent reellement par le helper
-// unique (garde-fou de non-regression en attendant la suite d'integration).
-describe("cablage de la separation des taches", () => {
-  const sources: Record<string, string> = {
-    "achats/actions.ts": "src/app/(app)/achats/actions.ts",
-    "commercial/actions.ts": "src/app/(app)/commercial/actions.ts",
-  };
-
-  for (const [nom, chemin] of Object.entries(sources)) {
-    it(`${nom} importe et appelle controleSeparationDesTaches`, () => {
-      const url = new URL(`../${chemin}`, import.meta.url);
-      const contenu = readFileSync(fileURLToPath(url), "utf8");
-      expect(contenu, `${nom} doit importer le helper`).toContain("controleSeparationDesTaches");
-      // Au moins un appel effectif, pas seulement l'import.
-      const appels = contenu.match(/controleSeparationDesTaches\s*\(/g) ?? [];
-      expect(appels.length, `${nom} doit appeler le helper`).toBeGreaterThanOrEqual(1);
-    });
-  }
-});
+// (CA-06) L'ancien test « câblage » par recherche de chaîne a été retiré : non
+// probant (il lisait le source sans l'exécuter). La séparation des tâches est
+// désormais couverte par le test de la fonction réelle `controleSeparationDesTaches`
+// ci-dessus (it.each) et par les tests de Server Actions réelles (tests/actions/).
 
 describe("coherence des dependances entre modules", () => {
   it("ne declare que des dependances existantes, sans cycle", () => {
